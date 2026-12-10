@@ -1,0 +1,48 @@
+name: render
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/render.yml']
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {start: 1, end: 100}
+          - {start: 101, end: 200}
+          - {start: 201, end: 300}
+          - {start: 301, end: 400}
+          - {start: 401, end: 500}
+          - {start: 501, end: 600}
+          - {start: 601, end: 700}
+          - {start: 701, end: 800}
+          - {start: 801, end: 900}
+          - {start: 901, end: 990}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble scene
+        run: |
+          cat scene_parts/magnet_scene.blend.part* > magnet_scene.blend
+          ls -la magnet_scene.blend
+      - name: Get Blender 5.2
+        run: |
+          for u in https://mirrors.ocf.berkeley.edu/blender/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz https://ftp.nluug.nl/pub/graphics/blender/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz https://mirror.dotsrc.org/blender/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz https://download.blender.org/release/Blender5.2/blender-5.2.0-linux-x64.tar.xz; do curl -fsL -o blender.tar.xz "$u" && tar -tf blender.tar.xz >/dev/null && break; done
+          tar -xf blender.tar.xz && mv blender-5.2.0-linux-x64 blender-bin
+      - name: Verify
+        run: ./blender-bin/blender -b magnet_scene.blend --python-expr "import bpy; s=bpy.context.scene; print('SETUP OK',s.render.engine,s.cycles.samples,s.cycles.use_denoising,s.render.resolution_x,s.render.resolution_y,s.render.fps,s.frame_start,s.frame_end)"
+      - name: Render
+        run: |
+          mkdir -p frames
+          ./blender-bin/blender -b magnet_scene.blend -o "$PWD/frames/f_" -s ${{ matrix.start }} -e ${{ matrix.end }} -a
+          ls frames | wc -l
+      - name: Push frames branch
+        run: |
+          git config user.email "render@local"; git config user.name "render"
+          git checkout --orphan frames-${{ matrix.start }}-${{ matrix.end }}
+          find . -maxdepth 1 ! -name frames ! -name .git ! -name . -exec rm -rf {} +
+          git add -A && git commit -m "frames ${{ matrix.start }}-${{ matrix.end }}"
+          git push -f origin frames-${{ matrix.start }}-${{ matrix.end }}
